@@ -1,0 +1,1067 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>System Design — Intelligent Inventory IoT</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=IBM+Plex+Sans:wght@300;400;500;600;700&display=swap');
+
+  :root {
+    --bg: #0a0d12;
+    --panel: #0f1318;
+    --border: #1e2530;
+
+    --layer1: #0d2744;
+    --layer1-border: #1e5a9e;
+    --layer1-text: #7dc8f7;
+    --layer1-title: #3b9eff;
+
+    --layer2: #1e0d3d;
+    --layer2-border: #5a2ba8;
+    --layer2-text: #c084fc;
+    --layer2-title: #a855f7;
+
+    --layer3: #0a2818;
+    --layer3-border: #1a6b3c;
+    --layer3-text: #6ee7a0;
+    --layer3-title: #22c55e;
+
+    --layer4: #071f14;
+    --layer4-border: #0d5c32;
+    --layer4-text: #4ade80;
+    --layer4-title: #16a34a;
+
+    --layer5: #221505;
+    --layer5-border: #8a4a10;
+    --layer5-text: #fdba74;
+    --layer5-title: #f97316;
+
+    --layer6: #1f1a03;
+    --layer6-border: #856900;
+    --layer6-text: #fcd34d;
+    --layer6-title: #eab308;
+
+    --security: #1a0d0d;
+    --security-border: #8a1a1a;
+    --security-text: #fca5a5;
+    --security-title: #ef4444;
+
+    --arrow: #334155;
+    --arrow-highlight: #475569;
+    --label-bg: #0f1318;
+    --label-text: #94a3b8;
+
+    --mono: 'JetBrains Mono', monospace;
+    --sans: 'IBM Plex Sans', sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: #e2e8f0;
+    font-family: var(--sans);
+    min-height: 100vh;
+    padding: 32px 24px 48px;
+  }
+
+  /* ── HEADER ── */
+  .header {
+    text-align: center;
+    margin-bottom: 36px;
+    padding-bottom: 24px;
+    border-bottom: 1px solid var(--border);
+  }
+  .header-badge {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: #475569;
+    background: #111827;
+    border: 1px solid #1e2530;
+    border-radius: 4px;
+    padding: 4px 12px;
+    margin-bottom: 12px;
+  }
+  .header h1 {
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: #f1f5f9;
+    margin-bottom: 6px;
+  }
+  .header h1 span { color: var(--layer1-title); }
+  .header p {
+    font-size: 13px;
+    color: #64748b;
+    font-family: var(--mono);
+  }
+
+  /* ── MAIN LAYOUT ── */
+  .canvas {
+    display: grid;
+    grid-template-columns: 1fr 220px;
+    gap: 20px;
+    max-width: 1400px;
+    margin: 0 auto;
+  }
+  .main-flow { display: flex; flex-direction: column; gap: 0; }
+  .sidebar { display: flex; flex-direction: column; gap: 16px; padding-top: 4px; }
+
+  /* ── LAYER WRAPPER ── */
+  .layer {
+    position: relative;
+    padding: 16px 20px 20px;
+    border-left: 3px solid;
+    margin-bottom: 0;
+  }
+  .layer-label {
+    position: absolute;
+    top: -1px;
+    left: -3px;
+    font-family: var(--mono);
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    padding: 3px 10px;
+    border-radius: 0 0 4px 0;
+  }
+  .layer-inner { padding-top: 24px; }
+
+  .layer-1 { background: var(--layer1); border-color: var(--layer1-border); border-radius: 8px 8px 0 0; }
+  .layer-1 .layer-label { background: var(--layer1-border); color: var(--layer1-title); }
+  .layer-2 { background: var(--layer2); border-color: var(--layer2-border); }
+  .layer-2 .layer-label { background: var(--layer2-border); color: var(--layer2-title); }
+  .layer-3 { background: var(--layer3); border-color: var(--layer3-border); }
+  .layer-3 .layer-label { background: var(--layer3-border); color: var(--layer3-title); }
+  .layer-4 { background: var(--layer4); border-color: var(--layer4-border); }
+  .layer-4 .layer-label { background: var(--layer4-border); color: var(--layer4-title); }
+  .layer-5 { background: var(--layer5); border-color: var(--layer5-border); }
+  .layer-5 .layer-label { background: var(--layer5-border); color: var(--layer5-title); }
+  .layer-6 { background: var(--layer6); border-color: var(--layer6-border); border-radius: 0 0 8px 8px; }
+  .layer-6 .layer-label { background: var(--layer6-border); color: var(--layer6-title); }
+
+  /* ── ARROW CONNECTOR BETWEEN LAYERS ── */
+  .connector {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 52px;
+    position: relative;
+    background: #0a0d12;
+    z-index: 2;
+  }
+  .connector-line {
+    width: 2px;
+    flex: 1;
+    background: linear-gradient(to bottom, #1e2530, #334155, #1e2530);
+    position: relative;
+  }
+  .connector-line::after {
+    content: '';
+    position: absolute;
+    bottom: -6px;
+    left: 50%;
+    transform: translateX(-50%);
+    border-left: 5px solid transparent;
+    border-right: 5px solid transparent;
+    border-top: 7px solid #334155;
+  }
+  .connector-label {
+    font-family: var(--mono);
+    font-size: 9.5px;
+    color: #475569;
+    background: #0a0d12;
+    border: 1px solid #1e2530;
+    border-radius: 4px;
+    padding: 3px 10px;
+    white-space: nowrap;
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+  }
+  .connector-step {
+    position: absolute;
+    left: calc(50% - 80px);
+    top: 50%;
+    transform: translateY(-50%);
+    font-family: var(--mono);
+    font-size: 10px;
+    color: #3b9eff;
+    background: #0d1b2e;
+    border: 1px solid #1e5a9e;
+    border-radius: 3px;
+    padding: 2px 7px;
+    font-weight: 700;
+  }
+
+  /* ── BLOCKS LAYOUT ── */
+  .blocks-row {
+    display: flex;
+    gap: 16px;
+    align-items: stretch;
+    flex-wrap: wrap;
+  }
+  .block {
+    flex: 1;
+    min-width: 160px;
+    border-radius: 6px;
+    border: 1px solid;
+    padding: 12px 14px;
+    position: relative;
+    transition: box-shadow 0.2s;
+  }
+  .block:hover { box-shadow: 0 0 20px rgba(255,255,255,0.04); }
+  .block-title {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    margin-bottom: 8px;
+    line-height: 1.3;
+  }
+  .block-sub {
+    font-size: 11px;
+    color: #64748b;
+    line-height: 1.7;
+  }
+  .block-sub li {
+    list-style: none;
+    padding-left: 12px;
+    position: relative;
+    font-family: var(--mono);
+    font-size: 10px;
+  }
+  .block-sub li::before {
+    content: '›';
+    position: absolute;
+    left: 0;
+    color: #475569;
+  }
+  .block-badge {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 9px;
+    padding: 2px 7px;
+    border-radius: 3px;
+    margin-top: 8px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+  }
+
+  /* Layer-specific block colors */
+  .layer-1 .block { background: #0a1e38; border-color: #1e4a7a; }
+  .layer-1 .block-title { color: var(--layer1-title); }
+  .layer-1 .block-badge { background: #0d2744; color: #60a5fa; border: 1px solid #1e4a7a; }
+
+  .layer-2 .block { background: #160a2d; border-color: #3d1a78; }
+  .layer-2 .block-title { color: var(--layer2-title); }
+  .layer-2 .block-badge { background: #1e0d3d; color: #c084fc; border: 1px solid #3d1a78; }
+
+  .layer-3 .block { background: #071d10; border-color: #0d4d28; }
+  .layer-3 .block-title { color: var(--layer3-title); }
+  .layer-3 .block-badge { background: #0a2818; color: #6ee7a0; border: 1px solid #0d4d28; }
+
+  .layer-4 .block { background: #04150c; border-color: #07401e; }
+  .layer-4 .block-title { color: var(--layer4-title); }
+  .layer-4 .block-badge { background: #071f14; color: #4ade80; border: 1px solid #07401e; }
+
+  .layer-5 .block { background: #180e03; border-color: #5c3208; }
+  .layer-5 .block-title { color: var(--layer5-title); }
+  .layer-5 .block-badge { background: #221505; color: #fdba74; border: 1px solid #5c3208; }
+
+  .layer-6 .block { background: #141100; border-color: #4d3d00; }
+  .layer-6 .block-title { color: var(--layer6-title); }
+  .layer-6 .block-badge { background: #1f1a03; color: #fcd34d; border: 1px solid #4d3d00; }
+
+  /* ── INTRA-LAYER ARROWS ── */
+  .intra-arrows {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0;
+    margin-top: 12px;
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .arrow-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--mono);
+    font-size: 9.5px;
+    color: #475569;
+  }
+  .arrow-line {
+    display: flex;
+    align-items: center;
+    gap: 0;
+  }
+  .arrow-dash {
+    height: 1px;
+    width: 28px;
+    background: #334155;
+  }
+  .arrow-head {
+    border-top: 4px solid transparent;
+    border-bottom: 4px solid transparent;
+    border-left: 6px solid #334155;
+  }
+  .arrow-label {
+    background: var(--label-bg);
+    border: 1px solid #1e2530;
+    border-radius: 3px;
+    padding: 2px 8px;
+    white-space: nowrap;
+  }
+  .arrow-step-num {
+    background: #0d1b2e;
+    border: 1px solid #1e5a9e;
+    border-radius: 3px;
+    color: #3b9eff;
+    font-weight: 700;
+    padding: 1px 6px;
+    font-size: 9px;
+  }
+
+  /* ── CROSS-LAYER ARROWS (MQTT topic block) ── */
+  .topic-bar {
+    margin: 10px 0 0;
+    background: #0d0d1a;
+    border: 1px solid #2d2060;
+    border-radius: 6px;
+    padding: 8px 14px;
+    font-family: var(--mono);
+    font-size: 10px;
+    color: #a78bfa;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .topic-bar span { color: #64748b; }
+  .topic-tag {
+    background: #1a0d3d;
+    border: 1px solid #4c1d95;
+    border-radius: 4px;
+    padding: 2px 8px;
+    color: #c084fc;
+    font-weight: 600;
+  }
+
+  /* ── SIDEBAR CARDS ── */
+  .sidebar-card {
+    border-radius: 8px;
+    border: 1px solid;
+    padding: 14px;
+  }
+  .sidebar-title {
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid;
+  }
+  .sidebar-card.security {
+    background: var(--security);
+    border-color: var(--security-border);
+  }
+  .sidebar-card.security .sidebar-title {
+    color: var(--security-title);
+    border-color: var(--security-border);
+  }
+  .sidebar-card.flow {
+    background: #0a0f1a;
+    border-color: #1e2e4a;
+  }
+  .sidebar-card.flow .sidebar-title {
+    color: #3b9eff;
+    border-color: #1e2e4a;
+  }
+  .sidebar-card.patterns {
+    background: #0d0a14;
+    border-color: #2a1e40;
+  }
+  .sidebar-card.patterns .sidebar-title {
+    color: #a855f7;
+    border-color: #2a1e40;
+  }
+
+  .sidebar-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 5px 0;
+    border-bottom: 1px solid #0f1318;
+    font-size: 11px;
+    font-family: var(--mono);
+  }
+  .sidebar-item:last-child { border-bottom: none; }
+  .sidebar-item .num {
+    color: #3b9eff;
+    font-weight: 700;
+    flex-shrink: 0;
+    width: 16px;
+    font-size: 10px;
+    padding-top: 1px;
+  }
+  .sidebar-item .icon {
+    color: var(--security-text);
+    flex-shrink: 0;
+    font-size: 12px;
+  }
+  .sidebar-item .text {
+    color: #94a3b8;
+    line-height: 1.4;
+    font-size: 10px;
+  }
+  .sidebar-item .text strong { color: #e2e8f0; font-weight: 600; }
+
+  /* ── GATEWAY DETAIL ── */
+  .gateway-detail {
+    background: #060f1c;
+    border: 1px dashed #1e4a7a;
+    border-radius: 4px;
+    padding: 8px 10px;
+    margin-top: 8px;
+    font-family: var(--mono);
+    font-size: 9.5px;
+    color: #60a5fa;
+    line-height: 1.7;
+  }
+  .gateway-detail strong { color: #93c5fd; }
+
+  /* ── PORT BADGES ── */
+  .port {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: #0d1b2e;
+    border: 1px solid #1e4a7a;
+    border-radius: 3px;
+    font-family: var(--mono);
+    font-size: 9px;
+    color: #7dc8f7;
+    padding: 2px 6px;
+    margin: 2px 2px 0 0;
+    font-weight: 600;
+  }
+  .port.purple { background: #1a0d3d; border-color: #4c1d95; color: #c084fc; }
+  .port.green { background: #071f14; border-color: #0d4d28; color: #6ee7a0; }
+  .port.orange { background: #1a0d03; border-color: #7a3508; color: #fdba74; }
+
+  /* ── DB CONNECTION DETAILS ── */
+  .conn-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+    flex-wrap: wrap;
+  }
+  .conn-block {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--mono);
+    font-size: 9.5px;
+    color: #64748b;
+  }
+  .conn-arrow { color: #334155; font-size: 12px; }
+  .conn-target {
+    background: #071f14;
+    border: 1px solid #0d4d28;
+    border-radius: 4px;
+    padding: 2px 8px;
+    color: #4ade80;
+    font-weight: 600;
+    font-size: 9px;
+  }
+  .conn-proto {
+    background: #0f1318;
+    border: 1px solid #1e2530;
+    border-radius: 3px;
+    padding: 1px 6px;
+    color: #475569;
+    font-size: 9px;
+  }
+
+  /* ── SECTION SEPARATOR LINE ── */
+  .sep {
+    height: 1px;
+    background: linear-gradient(to right, transparent, #1e2530 20%, #1e2530 80%, transparent);
+    margin: 4px 0;
+  }
+
+  /* ── FOOTER ── */
+  .footer {
+    max-width: 1400px;
+    margin: 24px auto 0;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-family: var(--mono);
+    font-size: 10px;
+    color: #334155;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .footer-tag {
+    background: #0f1318;
+    border: 1px solid #1e2530;
+    border-radius: 3px;
+    padding: 3px 8px;
+    color: #475569;
+  }
+
+  /* ── WIDE connector with multi-label ── */
+  .conn-multi {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    align-items: center;
+    margin-top: 6px;
+  }
+  .conn-multi .label-pill {
+    background: #0a0d12;
+    border: 1px solid #1e2530;
+    border-radius: 20px;
+    padding: 2px 10px;
+    font-family: var(--mono);
+    font-size: 9.5px;
+    color: #475569;
+    white-space: nowrap;
+  }
+  .conn-multi .label-pill.wss { border-color: #1e4a7a; color: #7dc8f7; }
+
+  /* ── FULL-WIDTH BROKER BLOCK ── */
+  .broker-block {
+    border-radius: 8px;
+    border: 2px solid var(--layer2-border);
+    padding: 14px 20px;
+    background: #160a2d;
+    text-align: center;
+    position: relative;
+  }
+  .broker-title {
+    font-family: var(--mono);
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--layer2-title);
+    margin-bottom: 6px;
+  }
+  .broker-ports {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 8px;
+  }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<div class="header">
+  <div class="header-badge">System Architecture · v2.0 · 2025</div>
+  <h1>Intelligent Inventory System — <span>IoT + RFID + Event-Driven</span></h1>
+  <p>Real-Time Stock Management · MQTT · WebSocket · Microservices-Ready</p>
+</div>
+
+<div class="canvas">
+  <!-- ══════════════════════════════════════════════
+       MAIN FLOW
+  ══════════════════════════════════════════════ -->
+  <div class="main-flow">
+
+    <!-- ── LAYER 1: IoT / EDGE ── -->
+    <div class="layer layer-1">
+      <span class="layer-label">Layer 1 — IoT / Edge Devices</span>
+      <div class="layer-inner">
+        <div class="blocks-row">
+
+          <div class="block">
+            <div class="block-title">RFID Tags<br>(EPC Gen2)</div>
+            <ul class="block-sub">
+              <li>UHF 860–960 MHz</li>
+              <li>EPC Gen2 Protocol</li>
+              <li>Passive / Active</li>
+              <li>Unique Item ID</li>
+            </ul>
+            <span class="block-badge">Hardware</span>
+          </div>
+
+          <div style="display:flex;align-items:center;gap:6px;flex-direction:column;justify-content:center;padding:0 4px;">
+            <div style="font-family:var(--mono);font-size:9px;color:#475569;background:#0a0d12;border:1px solid #1e2530;border-radius:3px;padding:2px 8px;white-space:nowrap;">EPC Gen2 (UHF)</div>
+            <div class="arrow-line"><div class="arrow-dash" style="width:36px;"></div><div class="arrow-head"></div></div>
+            <div style="font-family:var(--mono);font-size:9px;color:#3b9eff;background:#0d1b2e;border:1px solid #1e5a9e;border-radius:3px;padding:1px 6px;font-weight:700;">① RFID Read</div>
+          </div>
+
+          <div class="block">
+            <div class="block-title">RFID Reader<br>(C / C++)</div>
+            <ul class="block-sub">
+              <li>Multi-antenna support</li>
+              <li>EPC TID Banks</li>
+              <li>Read Rate: 1000/sec</li>
+              <li>Anti-collision</li>
+            </ul>
+            <span class="block-badge">C/C++ Firmware</span>
+          </div>
+
+          <div style="display:flex;align-items:center;gap:6px;flex-direction:column;justify-content:center;padding:0 4px;">
+            <div style="font-family:var(--mono);font-size:9px;color:#475569;background:#0a0d12;border:1px solid #1e2530;border-radius:3px;padding:2px 8px;white-space:nowrap;">Serial / USB / TCP</div>
+            <div class="arrow-line"><div class="arrow-dash" style="width:36px;"></div><div class="arrow-head"></div></div>
+          </div>
+
+          <div class="block" style="flex:1.4;">
+            <div class="block-title">IoT Gateway<br>(Python 3.12)</div>
+            <ul class="block-sub">
+              <li>Paho-MQTT Client</li>
+              <li>Edge Computing</li>
+              <li>JSON Event Builder</li>
+              <li>Local Buffering</li>
+            </ul>
+            <div class="gateway-detail">
+              <strong>Publishes JSON events</strong><br>
+              Uses <strong>Paho-MQTT</strong> library<br>
+              Edge Computing enabled<br>
+              asyncio event loop
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- CONNECTOR 1→2 -->
+    <div class="connector">
+      <div class="connector-line"></div>
+      <div class="connector-label">MQTT Publish · JSON · Topic: inventory/events/{warehouse_id}</div>
+      <div class="connector-step">② MQTT Publish</div>
+    </div>
+
+    <!-- ── LAYER 2: BROKER ── -->
+    <div class="layer layer-2">
+      <span class="layer-label">Layer 2 — Message Broker</span>
+      <div class="layer-inner">
+        <div class="broker-block">
+          <div class="broker-title">MQTT Broker — EMQX</div>
+          <div style="font-size:11px;color:#94a3b8;margin-bottom:4px;font-family:var(--mono);">Distributed · Scalable · High-Throughput Message Bus</div>
+          <div class="broker-ports">
+            <span class="port purple">MQTT 5.0</span>
+            <span class="port purple">:1883 Dev (plain)</span>
+            <span class="port purple">:8883 TLS Prod</span>
+            <span class="port purple">:8083 WS</span>
+            <span class="port purple">:8084 WSS</span>
+          </div>
+          <div class="topic-bar">
+            <span>Topic:</span>
+            <span class="topic-tag">inventory/events/{warehouse_id}</span>
+            <span>QoS:</span>
+            <span class="topic-tag">QoS 1 (At least once)</span>
+            <span>Retained:</span>
+            <span class="topic-tag">false</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- CONNECTOR 2→3 -->
+    <div class="connector">
+      <div class="connector-line"></div>
+      <div class="connector-label">MQTT Subscribe · Async Consumer</div>
+      <div class="connector-step">③ Event Processing</div>
+    </div>
+
+    <!-- ── LAYER 3: EVENT PROCESSING ── -->
+    <div class="layer layer-3">
+      <span class="layer-label">Layer 3 — Event Processing Service</span>
+      <div class="layer-inner">
+        <div class="blocks-row">
+
+          <div class="block" style="flex:2;">
+            <div class="block-title">Event Processing Service<br>(Python + AsyncIO)</div>
+            <ul class="block-sub" style="column-count:2;column-gap:24px;">
+              <li>MQTT Subscriber</li>
+              <li>Schema Validation</li>
+              <li>Product Validator</li>
+              <li>IN/OUT Detection</li>
+              <li>LOW_STOCK trigger</li>
+              <li>Dead Letter Queue</li>
+              <li>Retry Logic</li>
+              <li>Idempotency Key</li>
+            </ul>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
+              <span class="block-badge">Python 3.12</span>
+              <span class="block-badge">asyncio</span>
+              <span class="block-badge">aiohttp</span>
+            </div>
+          </div>
+
+          <div style="display:flex;align-items:center;gap:6px;flex-direction:column;justify-content:center;padding:0 8px;">
+            <div style="font-family:var(--mono);font-size:9px;color:#475569;background:#0a0d12;border:1px solid #1e2530;border-radius:3px;padding:2px 8px;white-space:nowrap;">HTTP REST (HTTPS)</div>
+            <div style="font-family:var(--mono);font-size:9px;color:#475569;background:#0a0d12;border:1px solid #1e2530;border-radius:3px;padding:2px 8px;white-space:nowrap;">:443 / POST</div>
+            <div class="arrow-line"><div class="arrow-dash" style="width:36px;"></div><div class="arrow-head"></div></div>
+          </div>
+
+          <div class="block" style="flex:1.5;">
+            <div class="block-title">Event Types</div>
+            <ul class="block-sub">
+              <li style="color:#4ade80;">ITEM_IN — stock entry</li>
+              <li style="color:#f87171;">ITEM_OUT — stock exit</li>
+              <li style="color:#fbbf24;">LOW_STOCK — alert</li>
+              <li style="color:#60a5fa;">MOVEMENT_LOG</li>
+              <li style="color:#a78bfa;">BATCH_UPDATE</li>
+            </ul>
+            <span class="block-badge">Event Catalog</span>
+          </div>
+
+        </div>
+      </div>
+    </div>
+
+    <!-- CONNECTOR 3→4 -->
+    <div class="connector">
+      <div class="connector-line"></div>
+      <div class="connector-label">Internal Service Calls · HTTPS · JWT Bearer Token</div>
+      <div class="connector-step">④ Inventory Update</div>
+    </div>
+
+    <!-- ── LAYER 4: CORE BACKEND ── -->
+    <div class="layer layer-4">
+      <span class="layer-label">Layer 4 — Core Backend Services</span>
+      <div class="layer-inner">
+        <div class="blocks-row">
+
+          <div class="block" style="flex:2;">
+            <div class="block-title">Inventory Service<br>(Java + Spring Boot)</div>
+            <ul class="block-sub" style="column-count:2;column-gap:20px;">
+              <li>REST API — OpenAPI 3.1</li>
+              <li>JWT Authentication</li>
+              <li>RBAC / Spring Sec.</li>
+              <li>Business Logic Core</li>
+              <li>WebSocket (WSS)</li>
+              <li>STOMP Protocol</li>
+              <li>Transaction Mgr.</li>
+              <li>Optimistic Locking</li>
+            </ul>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
+              <span class="block-badge">Java 21</span>
+              <span class="block-badge">Spring Boot 3.3</span>
+              <span class="block-badge">Maven</span>
+            </div>
+            <div class="conn-row">
+              <div class="conn-block">
+                <span class="conn-proto">TCP 5432</span>
+                <span class="conn-arrow">→</span>
+                <span class="conn-target">PostgreSQL</span>
+              </div>
+              <div class="conn-block">
+                <span class="conn-proto">TCP 6379</span>
+                <span class="conn-arrow">→</span>
+                <span class="conn-target">Redis</span>
+              </div>
+            </div>
+          </div>
+
+          <div style="display:flex;align-items:center;justify-content:center;padding:0 4px;">
+            <div style="display:flex;flex-direction:column;gap:4px;align-items:center;">
+              <div style="font-family:var(--mono);font-size:9px;color:#475569;border:1px solid #1e2530;border-radius:3px;padding:2px 8px;background:#0a0d12;">SQL Analytics</div>
+              <div class="arrow-line"><div class="arrow-dash"></div><div class="arrow-head"></div></div>
+            </div>
+          </div>
+
+          <div class="block" style="flex:1.4;">
+            <div class="block-title">Analytics Service<br>(Python + Pandas)</div>
+            <ul class="block-sub">
+              <li>Trend Analysis</li>
+              <li>Demand Forecast</li>
+              <li>ABC Classification</li>
+              <li>Aggregation Jobs</li>
+              <li>Scheduled Tasks</li>
+            </ul>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
+              <span class="block-badge">Python 3.12</span>
+              <span class="block-badge">Pandas</span>
+            </div>
+            <div class="conn-row">
+              <div class="conn-block">
+                <span class="conn-proto">SQL</span>
+                <span class="conn-arrow">→</span>
+                <span class="conn-target" style="background:#1a0d03;border-color:#7a3508;color:#fdba74;">Analytics DB</span>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+
+    <!-- CONNECTOR 4→5 -->
+    <div class="connector">
+      <div class="connector-line"></div>
+      <div class="connector-label">ACID Transactions · Connection Pool · Read Replicas</div>
+      <div class="connector-step">⑤ DB Persistence</div>
+    </div>
+
+    <!-- ── LAYER 5: DATA ── -->
+    <div class="layer layer-5">
+      <span class="layer-label">Layer 5 — Data Layer</span>
+      <div class="layer-inner">
+        <div class="blocks-row">
+
+          <div class="block">
+            <div class="block-title">PostgreSQL 16<br>(OLTP)</div>
+            <ul class="block-sub">
+              <li>ACID Compliant</li>
+              <li>Inventory Tables</li>
+              <li>Movement Logs</li>
+              <li>Partitioning</li>
+              <li>Row-Level Security</li>
+            </ul>
+            <div style="display:flex;gap:4px;margin-top:8px;flex-wrap:wrap;">
+              <span class="port orange">:5432</span>
+              <span class="port orange">OLTP</span>
+            </div>
+          </div>
+
+          <div class="block">
+            <div class="block-title">Analytics DB<br>(OLAP)</div>
+            <ul class="block-sub">
+              <li>Aggregated Data</li>
+              <li>Materialized Views</li>
+              <li>Columnar Storage</li>
+              <li>Scheduled Refresh</li>
+              <li>Historical Data</li>
+            </ul>
+            <div style="display:flex;gap:4px;margin-top:8px;flex-wrap:wrap;">
+              <span class="port orange">OLAP</span>
+              <span class="port orange">Columnar</span>
+            </div>
+          </div>
+
+          <div class="block">
+            <div class="block-title">Redis Cache<br>(In-Memory)</div>
+            <ul class="block-sub">
+              <li>Stock Cache Layer</li>
+              <li>Session Store</li>
+              <li>Rate Limiting</li>
+              <li>Pub/Sub Events</li>
+              <li>TTL-based expiry</li>
+            </ul>
+            <div style="display:flex;gap:4px;margin-top:8px;flex-wrap:wrap;">
+              <span class="port orange">:6379</span>
+              <span class="port orange">Cache</span>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+
+    <!-- CONNECTOR 5→6 -->
+    <div class="connector" style="height:64px;">
+      <div class="connector-line"></div>
+      <div style="position:absolute;top:50%;transform:translateY(-50%);display:flex;gap:8px;right:20px;">
+        <span style="font-family:var(--mono);font-size:9px;background:#0a0d12;border:1px solid #1e4a7a;border-radius:3px;padding:2px 8px;color:#7dc8f7;">HTTPS · REST · JSON</span>
+        <span style="font-family:var(--mono);font-size:9px;background:#0a0d12;border:1px solid #0d4d28;border-radius:3px;padding:2px 8px;color:#6ee7a0;">WSS · Real-Time</span>
+      </div>
+      <div class="connector-step">⑦ RT Dashboard</div>
+    </div>
+
+    <!-- ── LAYER 6: FRONTEND ── -->
+    <div class="layer layer-6">
+      <span class="layer-label">Layer 6 — Frontend / Web Dashboard</span>
+      <div class="layer-inner">
+        <div class="blocks-row">
+
+          <div class="block" style="flex:2.5;">
+            <div class="block-title">Web Dashboard<br>(React 19 + TypeScript)</div>
+            <ul class="block-sub" style="column-count:2;column-gap:20px;">
+              <li>Vite 5 Build Tool</li>
+              <li>Recharts Data Viz</li>
+              <li>Real-time Stock View</li>
+              <li>Trend Visualization</li>
+              <li>WebSocket Client</li>
+              <li>JWT Token Mgmt</li>
+              <li>Zustand State</li>
+              <li>React Query</li>
+            </ul>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
+              <span class="block-badge">React 19</span>
+              <span class="block-badge">TypeScript 5</span>
+              <span class="block-badge">Vite 5</span>
+              <span class="block-badge">Tailwind</span>
+            </div>
+          </div>
+
+          <div style="display:flex;align-items:center;padding:0 8px;">
+            <div style="display:flex;flex-direction:column;gap:4px;align-items:center;">
+              <span style="font-family:var(--mono);font-size:9px;color:#475569;background:#0a0d12;border:1px solid #1e2530;border-radius:3px;padding:2px 8px;">HTTPS | JSON</span>
+              <div class="arrow-line"><div class="arrow-dash"></div><div class="arrow-head"></div></div>
+              <span style="font-family:var(--mono);font-size:9px;color:#7dc8f7;background:#0d1b2e;border:1px solid #1e4a7a;border-radius:3px;padding:2px 8px;">WSS (Real-Time)</span>
+            </div>
+          </div>
+
+          <div class="block" style="flex:1.4;">
+            <div class="block-title">Dashboard Views</div>
+            <ul class="block-sub">
+              <li style="color:#fcd34d;">📦 Stock Overview</li>
+              <li style="color:#4ade80;">📈 Movement Chart</li>
+              <li style="color:#f87171;">🔔 Low-Stock Alerts</li>
+              <li style="color:#60a5fa;">🔍 RFID Event Log</li>
+              <li style="color:#a78bfa;">📊 Analytics Panel</li>
+              <li style="color:#fb923c;">⚙️ Admin Settings</li>
+            </ul>
+          </div>
+
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /main-flow -->
+
+  <!-- ══════════════════════════════════════════════
+       SIDEBAR
+  ══════════════════════════════════════════════ -->
+  <div class="sidebar">
+
+    <!-- Security Card -->
+    <div class="sidebar-card security">
+      <div class="sidebar-title">🔐 Security Layer</div>
+      <div class="sidebar-item">
+        <span class="icon">🔒</span>
+        <span class="text"><strong>HTTPS TLS 1.3</strong> — All external traffic encrypted</span>
+      </div>
+      <div class="sidebar-item">
+        <span class="icon">🪙</span>
+        <span class="text"><strong>JWT Authentication</strong> — RS256 signed tokens</span>
+      </div>
+      <div class="sidebar-item">
+        <span class="icon">👤</span>
+        <span class="text"><strong>RBAC</strong> — Role-Based Access Control</span>
+      </div>
+      <div class="sidebar-item">
+        <span class="icon">🌐</span>
+        <span class="text"><strong>CORS Restricted</strong> — Whitelist origins</span>
+      </div>
+      <div class="sidebar-item">
+        <span class="icon">📡</span>
+        <span class="text"><strong>MQTT TLS</strong> — Port 8883 mTLS encrypted</span>
+      </div>
+      <div class="sidebar-item">
+        <span class="icon">🛡️</span>
+        <span class="text"><strong>API Gateway</strong> — Rate limiting, WAF</span>
+      </div>
+      <div class="sidebar-item">
+        <span class="icon">🔑</span>
+        <span class="text"><strong>Secrets Vault</strong> — HashiCorp / AWS SM</span>
+      </div>
+    </div>
+
+    <!-- Data Flow -->
+    <div class="sidebar-card flow">
+      <div class="sidebar-title">⚡ Data Flow</div>
+      <div class="sidebar-item">
+        <span class="num">①</span>
+        <span class="text"><strong>RFID Read</strong> — Tag scanned by reader</span>
+      </div>
+      <div class="sidebar-item">
+        <span class="num">②</span>
+        <span class="text"><strong>MQTT Publish</strong> — JSON event to broker</span>
+      </div>
+      <div class="sidebar-item">
+        <span class="num">③</span>
+        <span class="text"><strong>Event Processing</strong> — Validate &amp; classify</span>
+      </div>
+      <div class="sidebar-item">
+        <span class="num">④</span>
+        <span class="text"><strong>Inventory Update</strong> — Business logic applied</span>
+      </div>
+      <div class="sidebar-item">
+        <span class="num">⑤</span>
+        <span class="text"><strong>DB Persistence</strong> — PostgreSQL ACID write</span>
+      </div>
+      <div class="sidebar-item">
+        <span class="num">⑥</span>
+        <span class="text"><strong>Analytics</strong> — Aggregation &amp; forecast</span>
+      </div>
+      <div class="sidebar-item">
+        <span class="num">⑦</span>
+        <span class="text"><strong>Dashboard RT</strong> — WSS push to UI</span>
+      </div>
+    </div>
+
+    <!-- Arch Patterns -->
+    <div class="sidebar-card patterns">
+      <div class="sidebar-title">🏗 Arch Patterns</div>
+      <div class="sidebar-item">
+        <span class="icon">📣</span>
+        <span class="text"><strong>Event-Driven Arch.</strong></span>
+      </div>
+      <div class="sidebar-item">
+        <span class="icon">📰</span>
+        <span class="text"><strong>Pub/Sub Pattern</strong></span>
+      </div>
+      <div class="sidebar-item">
+        <span class="icon">🏛</span>
+        <span class="text"><strong>Clean Architecture</strong></span>
+      </div>
+      <div class="sidebar-item">
+        <span class="icon">📡</span>
+        <span class="text"><strong>Edge Computing</strong></span>
+      </div>
+      <div class="sidebar-item">
+        <span class="icon">↔️</span>
+        <span class="text"><strong>CQRS</strong> — Future evolution</span>
+      </div>
+      <div class="sidebar-item">
+        <span class="icon">🧩</span>
+        <span class="text"><strong>Microservices-Ready</strong></span>
+      </div>
+      <div class="sidebar-item">
+        <span class="icon">📦</span>
+        <span class="text"><strong>Docker + K8s</strong> — Container-native</span>
+      </div>
+    </div>
+
+    <!-- Comm Types -->
+    <div class="sidebar-card" style="background:#0a0d12;border-color:#1e2530;">
+      <div class="sidebar-title" style="color:#94a3b8;border-color:#1e2530;font-size:10px;">📶 Communication</div>
+      <div style="font-family:var(--mono);font-size:10px;line-height:2;">
+        <div><span style="color:#f97316;font-weight:700;">ASYNC</span> <span style="color:#64748b;">→ MQTT Pub/Sub</span></div>
+        <div><span style="color:#3b9eff;font-weight:700;">SYNC</span>&nbsp; <span style="color:#64748b;">→ HTTP REST</span></div>
+        <div><span style="color:#22c55e;font-weight:700;">RT</span>&nbsp;&nbsp;&nbsp; <span style="color:#64748b;">→ WebSocket WSS</span></div>
+        <div style="margin-top:6px;padding-top:6px;border-top:1px solid #1e2530;color:#475569;">
+          OLTP: PostgreSQL (writes)<br>
+          OLAP: Analytics DB (reads)<br>
+          Cache: Redis TTL layer
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /sidebar -->
+</div><!-- /canvas -->
+
+<!-- FOOTER -->
+<div class="footer">
+  <div>
+    <span class="footer-tag">Intelligent Inventory System</span>
+    <span class="footer-tag">IoT + RFID + EDA</span>
+    <span class="footer-tag">Real-Time WebSocket</span>
+  </div>
+  <div style="display:flex;gap:6px;">
+    <span class="footer-tag">Java 21 · Python 3.12 · C/C++ · React 19 · TypeScript 5</span>
+    <span class="footer-tag">Arch v2.0</span>
+  </div>
+</div>
+
+</body>
+</html>
